@@ -1,0 +1,374 @@
+o<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multimodal Fake News Detector</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        .result-box {
+            padding: 20px;
+            border-radius: 10px;
+            margin-top: 20px;
+            text-align: center;
+        }
+        .result-real {
+            background-color: #d4edda;
+            border: 2px solid #28a745;
+        }
+        .result-fake {
+            background-color: #f8d7da;
+            border: 2px solid #dc3545;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 20px;
+        }
+        
+        /* Text Analysis Section Styles */
+        .text-analysis-section {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 2px dashed #dee2e6;
+            display: none;
+        }
+        
+        .text-analysis-section.active {
+            display: block;
+            animation: fadeInUp 0.5s ease-out;
+        }
+        
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .analysis-card {
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            transition: all 0.3s ease;
+        }
+        
+        .analysis-card:hover {
+            transform: translateX(5px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        
+        .analysis-card.statistics { border-left-color: #17a2b8; }
+        .analysis-card.sentiment { border-left-color: #ffc107; }
+        .analysis-card.keywords { border-left-color: #6610f2; }
+        .analysis-card.readability { border-left-color: #28a745; }
+        .analysis-card.entities { border-left-color: #e83e8c; }
+        
+        .stat-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+        
+        .stat-label {
+            font-size: 0.85rem;
+            color: #6c757d;
+        }
+        
+        .sentiment-bar {
+            height: 8px;
+            border-radius: 4px;
+            background: #e9ecef;
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        
+        .sentiment-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.5s ease-out;
+        }
+        
+        .sentiment-positive { background: linear-gradient(90deg, #28a745, #20c997); }
+        .sentiment-negative { background: linear-gradient(90deg, #dc3545, #fd7e14); }
+        .sentiment-neutral { background: linear-gradient(90deg, #6c757d, #adb5bd); }
+        
+        .keyword-tag {
+            display: inline-block;
+            padding: 4px 10px;
+            margin: 3px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            transition: transform 0.2s ease;
+        }
+        
+        .keyword-tag:hover {
+            transform: scale(1.1);
+        }
+        
+        .keyword-score {
+            opacity: 0.8;
+            font-size: 0.75rem;
+        }
+        
+        .entity-tag {
+            display: inline-block;
+            padding: 3px 8px;
+            margin: 2px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            background: #e9ecef;
+            border: 1px solid #dee2e6;
+        }
+        
+        .entity-type {
+            font-weight: bold;
+            color: #667eea;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+        }
+        
+        .readability-badge {
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: bold;
+        }
+        
+        .readability-easy { background: #d4edda; color: #155724; }
+        .readability-medium { background: #fff3cd; color: #856404; }
+        .readability-difficult { background: #f8d7da; color: #721c24; }
+        .readability-very-difficult { background: #f5c6cb; color: #721c24; }
+        
+        .analysis-loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        
+        .analysis-loading.active {
+            display: block;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 10px;
+        }
+        
+        .text-analysis-toggle {
+            cursor: pointer;
+            user-select: none;
+        }
+        
+        .text-analysis-toggle:hover {
+            color: #764ba2;
+        }
+        
+        /* Responsive adjustments */
+        @media (max-width: 576px) {
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            
+            .analysis-card {
+                padding: 10px;
+            }
+            
+            .stat-value {
+                font-size: 1.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1 class="text-center mb-4">🔍 Multimodal Fake News Detector</h1>
+        <p class="text-muted text-center">
+            Detect fake news by analyzing both text and images using deep learning
+        </p>
+        
+        <hr>
+        
+        <form id="predictForm">
+            <div class="mb-3">
+                <label for="newsText" class="form-label fw-bold">News Article Text</label>
+                <textarea class="form-control" id="newsText" rows="6" 
+                    placeholder="Paste the news article or claim here..." required></textarea>
+            </div>
+            
+            <div class="mb-3">
+                <label for="imageUrl" class="form-label fw-bold">Image URL (Optional)</label>
+                <input type="url" class="form-control" id="imageUrl" 
+                    placeholder="https://example.com/image.jpg">
+            </div>
+            
+            <div class="d-grid gap-2">
+                <button type="submit" class="btn btn-primary btn-lg">Analyze News</button>
+            </div>
+        </form>
+        
+        <div class="loading" id="loading">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+            <p class="mt-2">Analyzing...</p>
+        </div>
+        
+        <div class="result-box" id="resultBox" style="display: none;">
+            <h2 id="predictionText"></h2>
+            <p class="mb-0" id="confidenceText"></p>
+        </div>
+        
+        <div class="mt-4" id="probabilities" style="display: none;">
+            <h5>Probability Distribution</h5>
+            <div class="mb-2">
+                <label class="form-label">Real</label>
+                <div class="progress">
+                    <div class="progress-bar bg-success" id="probReal" role="progressbar"></div>
+                </div>
+                <small id="probRealText"></small>
+            </div>
+            <div class="mb-2">
+                <label class="form-label">Fake</label>
+                <div class="progress">
+                    <div class="progress-bar bg-danger" id="probFake" role="progressbar"></div>
+                </div>
+                <small id="probFakeText"></small>
+            </div>
+        </div>
+        
+        <hr>
+        
+        <div class="row mt-4">
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">📝 Text Analysis</h5>
+                        <p class="card-text">Uses BERT/RoBERTa for semantic text understanding</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">🖼️ Image Analysis</h5>
+                        <p class="card-text">Uses ResNet-50/ViT for visual feature extraction</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-body">
+                        <h5 class="card-title">🔗 Multimodal Fusion</h5>
+                        <p class="card-text">Combines text and image features for accurate detection</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.getElementById('predictForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const text = document.getElementById('newsText').value;
+            const imageUrl = document.getElementById('imageUrl').value;
+            
+            // Show loading
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('resultBox').style.display = 'none';
+            document.getElementById('probabilities').style.display = 'none';
+            
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        text: text,
+                        image_url: imageUrl || null
+                    })
+                });
+                
+                const data = await response.json();
+                
+                // Hide loading
+                document.getElementById('loading').style.display = 'none';
+                
+                if (data.error) {
+                    alert('Error: ' + data.error);
+                    return;
+                }
+                
+                // Show results
+                const resultBox = document.getElementById('resultBox');
+                resultBox.style.display = 'block';
+                
+                if (data.prediction === 'Fake') {
+                    resultBox.className = 'result-box result-fake';
+                    document.getElementById('predictionText').innerHTML = '⚠️ FAKE';
+                } else {
+                    resultBox.className = 'result-box result-real';
+                    document.getElementById('predictionText').innerHTML = '✅ REAL';
+                }
+                
+                document.getElementById('confidenceText').textContent = 
+                    `Confidence: ${(data.confidence * 100).toFixed(2)}%`;
+                
+                // Show probabilities
+                const probDiv = document.getElementById('probabilities');
+                probDiv.style.display = 'block';
+                
+                document.getElementById('probReal').style.width = 
+                    `${data.probabilities[0] * 100}%`;
+                document.getElementById('probRealText').textContent = 
+                    `${(data.probabilities[0] * 100).toFixed(2)}%`;
+                
+                document.getElementById('probFake').style.width = 
+                    `${data.probabilities[1] * 100}%`;
+                document.getElementById('probFakeText').textContent = 
+                    `${(data.probabilities[1] * 100).toFixed(2)}%`;
+                
+            } catch (error) {
+                document.getElementById('loading').style.display = 'none';
+                
+                // Show user-friendly error
+                const resultBox = document.getElementById('resultBox');
+                resultBox.style.display = 'block';
+                resultBox.className = 'result-box';
+                resultBox.style.backgroundColor = '#fff3cd';
+                resultBox.style.borderColor = '#ffc107';
+                document.getElementById('predictionText').innerHTML = '⚠️ Server Not Connected';
+                document.getElementById('confidenceText').textContent = 'Please start the Flask server to use the prediction service.';
+                
+                // Show instructions
+                alert('Cannot connect to Flask backend.\n\nTo fix:\n1. Open a new terminal\n2. Navigate to: cd multimodal-fake-news-detection/deployment\n3. Run: python flask_app.py\n4. Then refresh this page');
+            }
+        });
+    </script>
+</body>
+</html>
